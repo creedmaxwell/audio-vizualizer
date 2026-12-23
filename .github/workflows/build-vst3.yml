@@ -1,0 +1,56 @@
+name: Build VST3 Plugin (FL Studio)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-vst3:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            cmake_flags: -A x64
+            build_target: ASCIIImpulse_VST3
+          - os: macos-latest
+            platform: macos
+            cmake_flags: -DCMAKE_OSX_ARCHITECTURES=arm64;x86_64
+            build_target: ASCIIImpulse_VST3
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build shared WebGL2 ASCII bundle
+        working-directory: web
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Run C++ DSP unit tests (macOS)
+        if: matrix.platform == 'macos'
+        run: |
+          clang++ -std=c++17 -O2 -Wall -Wextra -Werror vst/dsp/test_analyzer.cpp -o /tmp/test_analyzer
+          /tmp/test_analyzer
+
+      - name: Configure JUCE 8 VST3
+        run: cmake -S vst -B vst/build ${{ matrix.cmake_flags }}
+
+      - name: Build Release VST3
+        run: cmake --build vst/build --config Release --target ${{ matrix.build_target }} --parallel
+
+      - name: Upload VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASCII-Impulse-Visualizer-${{ matrix.platform }}-VST3
+          path: vst/build/ASCIIImpulse_artefacts/Release/VST3/*.vst3

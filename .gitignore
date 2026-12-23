@@ -1,0 +1,5 @@
+node_modules/
+web/dist/
+vst/build/
+.DS_Store
+*.log
